@@ -48,43 +48,42 @@ Install Claude Code CLI:
 npm install -g @anthropic-ai/claude-code
 ```
 
-### 2. Slack MCP Server
+### 2. Slack Integration (Claude Code Plugin)
 
-The [Slack MCP server](https://github.com/anthropics/claude-code-slack-mcp) provides access to Slack channels, messages, and threads.
+Slack access is provided through the **Slack by Salesforce** Claude Code plugin. No API tokens needed -- it uses OAuth login.
 
-Add to your Claude Code MCP settings (`~/.claude/settings.json` or project-level `.claude/settings.json`):
+**To enable:**
 
-```json
-{
-  "mcpServers": {
-    "slack": {
-      "type": "url",
-      "url": "https://mcp.slack.com/sse",
-      "headers": {
-        "Authorization": "Bearer <your-slack-mcp-token>"
+1. Open Claude Code and run `/plugins`
+2. Search for **"Slack by Salesforce"** and enable it
+3. When prompted, sign in with your Slack account via the OAuth flow in your browser
+4. Once authenticated, Claude Code will have access to search channels, read messages, and browse threads
+
+> The plugin appears as `slack-by-salesforce@knowledge-work-plugins` in your settings.
+
+### 3. Atlassian Integration (MCP Server)
+
+Atlassian (Jira + Confluence) access is provided through the **Atlassian MCP server**. No API tokens needed -- it uses OAuth login.
+
+**To enable:**
+
+1. Add the Atlassian MCP server to your Claude Code config (`~/.claude.json`):
+
+    ```json
+    {
+      "mcpServers": {
+        "atlassian": {
+          "type": "sse",
+          "url": "https://mcp.atlassian.com/v1/sse"
+        }
       }
     }
-  }
-}
-```
+    ```
 
-### 3. Atlassian MCP Server
+2. Restart Claude Code. When you first use an Atlassian tool, you'll be prompted to authenticate via OAuth in your browser.
+3. Grant access to the Atlassian sites you need (e.g., `deliveryhero.atlassian.net`).
 
-The [Atlassian MCP server](https://www.npmjs.com/package/@anthropic-ai/atlassian-mcp) provides access to Jira and Confluence.
-
-```json
-{
-  "mcpServers": {
-    "atlassian": {
-      "type": "url",
-      "url": "https://mcp.atlassian.com/v1/mcp",
-      "headers": {
-        "Authorization": "Bearer <your-atlassian-mcp-token>"
-      }
-    }
-  }
-}
-```
+> No `Authorization` header or API token is required. The MCP server handles authentication via the OAuth flow automatically.
 
 ## Installation
 
