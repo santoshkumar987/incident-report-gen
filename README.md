@@ -1,6 +1,6 @@
 # Incident Report Generator
 
-A [Claude Code](https://docs.anthropic.com/en/docs/claude-code) slash command that automatically generates structured incident postmortem reports by gathering context from **Slack**, **Jira**, and **Confluence**, then publishes them directly to Confluence in the standard Delivery Hero template format.
+A [Claude Code](https://docs.anthropic.com/en/docs/claude-code) slash command that automatically generates structured incident postmortem reports by gathering context from **Slack**, **Jira**, **Confluence**, and live **observability telemetry** (Grafana/Prometheus/Loki/Tempo metrics, logs, traces, alert rules, deployment status, Drone CI, and BigQuery), then publishes them directly to Confluence in the standard Delivery Hero template format.
 
 ## What It Does
 
@@ -15,9 +15,10 @@ The tool will:
 1. **Search Slack** for the incident channel and read the full conversation history, threads, and related channels
 2. **Search Jira** for related tickets, action items, and linked issues
 3. **Search Confluence** for related documentation, runbooks, and prior incidents
-4. **Ask you** clarifying questions (severity, ownership, impact numbers)
-5. **Generate** a complete postmortem report with timeline, root cause analysis (Five Whys), impact assessment, lessons learned, and action items
-6. **Publish** to Confluence in the exact DH template format with proper ADF formatting (full-width tables, status badges, linked evidence)
+4. **Query observability telemetry** (read-only) to reconstruct the hard timeline — alert rules for detection time, Prometheus metrics for the impact window, Loki logs for error signatures, Tempo traces for the failure locus, deployment/Drone CI history for the trigger, and BigQuery for quantified order loss
+5. **Ask you** clarifying questions (severity, ownership, impact numbers)
+6. **Generate** a complete postmortem report with timeline, root cause analysis (Five Whys), impact assessment, lessons learned, and action items
+7. **Publish** to Confluence in the exact DH template format with proper ADF formatting (full-width tables, status badges, linked evidence)
 
 ## Report Structure
 
@@ -38,7 +39,7 @@ See [`examples/sample-report.md`](examples/sample-report.md) for a full example.
 
 ## Prerequisites
 
-You need three things set up:
+You need the following set up. Slack, Jira, and Confluence are **required**; the observability stack is **optional but strongly recommended** — without it the report falls back to human-narrated timelines and leaves detection time, order loss, and evidence links as `[TBD]`.
 
 ### 1. Claude Code
 
@@ -84,6 +85,19 @@ Atlassian (Jira + Confluence) access is provided through the **Atlassian MCP ser
 3. Grant access to the Atlassian sites you need (e.g., `deliveryhero.atlassian.net`).
 
 > No `Authorization` header or API token is required. The MCP server handles authentication via the OAuth flow automatically.
+
+### 4. Observability & Infrastructure (optional, recommended)
+
+Telemetry access lets the report reconstruct the timeline from real signals instead of human recollection. It is provided by the **`dp-devinfra` MCP server** plus the `drone` and `gcloud` CLIs, all documented in the Discovery [DevOps skills](https://github.com/deliveryhero/disco-ai/blob/main/docs/devops.md).
+
+| Source | Used for | Setup |
+|--------|----------|-------|
+| Grafana / Prometheus / Loki / Tempo | Metrics, logs, traces, alert rules | `brew install deliveryhero/dp-tap/dp-devinfra`, then request the `grafana-cloud-proxy.datasources.read` IAM scope at [dhh-iam](https://portal.deliveryhero.io/de/p/dhh-iam) |
+| Kubernetes / deployments | Correlating the triggering release | included in `dp-devinfra` |
+| Drone CI | What shipped in the triggering build | `brew install drone-cli` + `DRONE_TOKEN` (behind VPN) |
+| BigQuery | Quantifying order loss | existing `gcloud` ADC credentials (`gcloud auth application-default login`) |
+
+The fastest way to set all of this up is to run `/disco:devops-setup`, which registers the MCP server and health-checks every source. **All telemetry queries are read-only.**
 
 ## Installation
 
@@ -204,8 +218,9 @@ Under the hood, the slash command:
 1. **Searches Slack** using `slack_search_channels` to find the incident channel, then reads the full history with `slack_read_channel` and dives into threads with `slack_read_thread`
 2. **Queries Jira** using `searchJiraIssuesUsingJql` and `getJiraIssue` for related tickets
 3. **Searches Confluence** using `search` for related pages and prior incidents
-4. **Synthesizes** all gathered context into a structured report following the Five Whys methodology
-5. **Publishes** using `createConfluencePage` with ADF format for pixel-perfect rendering matching the DH template
+4. **Pulls telemetry** from the `dp-devinfra` MCP server — `alerting_manage_rules` for detection time, `query_prometheus` for the impact window, `query_loki_logs` for error signatures, `tempo_traceql-search` for the failure locus, deployment/`list_kubernetes_cluster_updates` and Drone CI for the trigger, and the `google-bigquery` skill (dry-run first) for order loss
+5. **Synthesizes** all gathered context into a structured report following the Five Whys methodology, preferring telemetry-derived timestamps and attaching evidence links (Grafana deep links, log queries, build URLs) to each timeline entry
+6. **Publishes** using `createConfluencePage` with ADF format for pixel-perfect rendering matching the DH template
 
 The ADF (Atlassian Document Format) output uses full-width tables with specific cell layouts, bold headings, status badges, and inline links to produce a report that looks identical to manually authored postmortems.
 

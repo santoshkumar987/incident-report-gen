@@ -1,6 +1,6 @@
 ---
-description: Generate an incident report from Slack channels, Jira tickets, and Confluence docs
-argument-hint: <slack-channel-url-or-name> [jira-ticket-key] [confluence-page-id]
+description: Generate an incident report from Slack channels, Jira tickets, Confluence docs, and observability telemetry (Grafana/Prometheus/Loki/Tempo, alert rules, deployments, Drone CI, BigQuery)
+argument-hint: <slack-channel-url-or-name> [jira-ticket-key] [confluence-page-id] [affected-service-or-dashboard]
 model: opus
 ---
 
@@ -30,6 +30,21 @@ Collect information from ALL available sources. Use these tools:
 - If a Confluence page ID is provided, read it with `getConfluencePage`
 - Look for related documentation, runbooks, or prior incident reports
 - Search for related pages in the same space
+
+### Observability & Infrastructure (telemetry — the hard evidence)
+
+Slack/Jira/Confluence tell you what humans *said* happened. Telemetry tells you what *actually* happened — use it to nail down detection/mitigation timestamps, the triggering deploy, error signatures, and quantified impact. All of these sources are **read-only**; query freely. Tools are provided by the `dp-devinfra` MCP server (see `/disco:grafana-run`) and the Atlassian/Slack MCP servers. If a service or dashboard was passed as an argument, start there.
+
+- **Alert rules → Detection Time.** Use `alerting_manage_rules` to find which alert fired for the affected service. The alert's first-fired time is your authoritative `Detection Time` and often the `Occurrence Time`.
+- **Metrics (PromQL) → impact window & severity.** `list_prometheus_metric_names` → `list_prometheus_label_values` → `query_prometheus` to chart error rate, p99 latency, saturation, and throughput across the incident. Use the curves to establish when degradation started and when it recovered (Mitigation/Verification Time).
+- **Logs (LogQL) → error signature & root cause.** `list_loki_label_names` → `query_loki_logs` (filter `level=error`) for the affected service. Capture representative error lines as timeline evidence.
+- **Traces (TraceQL) → failure locus.** `tempo_get-attribute-names` → `tempo_traceql-search` / `tempo_get-trace` to pinpoint which downstream dependency or span failed.
+- **Deployments / Kubernetes → the trigger.** Check deployment status and recent rollouts/cluster updates (`list_kubernetes_cluster_updates`, `list_application_deployments`, scheduled patches) to correlate the incident start with a release or infra change. A deploy timestamp immediately preceding the metric degradation is almost always the trigger.
+- **Drone CI → what changed in that deploy.** Use the `drone` CLI (`drone build ls/info`, `drone log view`) to identify the build/commit that shipped and what it contained.
+- **Dashboards → evidence links.** `search_dashboards` → `get_dashboard_summary` → `generate_deeplink` to produce time-bounded Grafana deep links for the Evidence column and Appendix. Use `get_panel_image` if a visual snapshot helps.
+- **BigQuery → quantify order loss / business impact.** Use the `google-bigquery` skill to query order volume during the incident window vs. a baseline (same window prior day/week) to compute order loss. **Always dry-run first** to check bytes scanned, then execute. Show your calculation methodology in the Impact section.
+
+When you cannot access a source (missing IAM scope, VPN, or SSO), note it explicitly rather than guessing — e.g. "Detection Time [TBD — alert-rule access unavailable]".
 
 ### Additional Context
 - Ask the user clarifying questions using `AskUserQuestion` if critical information is missing:
@@ -130,6 +145,9 @@ After creating, share the page URL with the user.
 
 - Write in a factual, objective tone appropriate for a principal engineer
 - All timestamps must be in UTC
+- Prefer telemetry-derived timestamps over human recollection: detection from the alert's first-fired time, occurrence/mitigation from the metric degradation and recovery edges, trigger from the deploy/build time. Reconcile these against the Slack timeline and flag any discrepancies.
+- Populate the timeline **Evidence** column with concrete links wherever possible: Grafana deep links (time-bounded), Loki log queries, Drone build URLs, Slack permalinks, and Jira tickets — not prose.
+- Quantify Order Loss from BigQuery (incident window vs. baseline) and show the methodology; only fall back to "[TBD - needs input]" if the data is genuinely inaccessible.
 - Calculate all "Time To X" durations from the timestamps
 - If information is missing or unclear, explicitly note it as "[TBD - needs input]" rather than guessing
 - Link to evidence (Slack messages, dashboards, Jira tickets) wherever possible
