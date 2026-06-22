@@ -39,7 +39,7 @@ See [`examples/sample-report.md`](examples/sample-report.md) for a full example.
 
 ## Prerequisites
 
-You need the following set up. Slack, Jira, and Confluence are **required**; the observability stack is **optional but strongly recommended** — without it the report falls back to human-narrated timelines and leaves detection time, order loss, and evidence links as `[TBD]`.
+Two things: Claude Code, and the data sources (one setup command covers them all).
 
 ### 1. Claude Code
 
@@ -49,55 +49,42 @@ Install Claude Code CLI:
 npm install -g @anthropic-ai/claude-code
 ```
 
-### 2. Slack Integration (Claude Code Plugin)
+### 2. Data sources (one command)
 
-Slack access is provided through the **Slack by Salesforce** Claude Code plugin. No API tokens needed -- it uses OAuth login.
+All the integrations this tool reads from — **Slack**, **Atlassian** (Jira + Confluence), and the **observability stack** — are set up by a single Discovery DevOps skill. Run it once:
 
-**To enable:**
+```
+/disco:devops-setup
+```
 
-1. Open Claude Code and run `/plugins`
-2. Search for **"Slack by Salesforce"** and enable it
-3. When prompted, sign in with your Slack account via the OAuth flow in your browser
-4. Once authenticated, Claude Code will have access to search channels, read messages, and browse threads
+It registers the Slack and Atlassian MCP servers (OAuth — no API tokens), wires up the `dp-devinfra` MCP server, and health-checks every source, printing exact fix steps for anything that needs attention. See the Discovery [DevOps skills docs](https://github.com/deliveryhero/disco-ai/blob/main/docs/devops.md) for details.
 
-> The plugin appears as `slack-by-salesforce@knowledge-work-plugins` in your settings.
+| Source | Required? | Used for | One-time setup beyond `/disco:devops-setup` |
+|--------|-----------|----------|----------|
+| Slack | ✅ Required | Incident channel history, threads | OAuth on first use |
+| Atlassian (Jira + Confluence) | ✅ Required | Related tickets, prior incidents, publishing the report | OAuth on first use; grant `deliveryhero.atlassian.net` |
+| Grafana / Prometheus / Loki / Tempo | ⭐ Recommended | Metrics, logs, traces, alert rules | Request the `grafana-cloud-proxy.datasources.read` IAM scope at [dhh-iam](https://portal.deliveryhero.io/de/p/dhh-iam) |
+| Kubernetes / deployments | ⭐ Recommended | Correlating the triggering release | included in `dp-devinfra` |
+| Drone CI | ⭐ Recommended | What shipped in the triggering build | `brew install drone-cli` + `DRONE_TOKEN` (behind VPN) |
+| BigQuery | ⭐ Recommended | Quantifying order loss | `gcloud auth application-default login` |
 
-### 3. Atlassian Integration (MCP Server)
+> The observability sources are **optional but strongly recommended** — without them the report falls back to human-narrated timelines and leaves detection time, order loss, and evidence links as `[TBD]`. **All telemetry queries are read-only.**
 
-Atlassian (Jira + Confluence) access is provided through the **Atlassian MCP server**. No API tokens needed -- it uses OAuth login.
+<details>
+<summary>Manual MCP setup (if you're not using the Discovery DevOps skills)</summary>
 
-**To enable:**
-
-1. Add the Atlassian MCP server to your Claude Code config (`~/.claude.json`):
+- **Slack** — enable the **Slack by Salesforce** plugin via `/plugins` (appears as `slack-by-salesforce@knowledge-work-plugins`), then sign in via OAuth.
+- **Atlassian** — add to `~/.claude.json` and restart, then authenticate via OAuth on first use:
 
     ```json
     {
       "mcpServers": {
-        "atlassian": {
-          "type": "sse",
-          "url": "https://mcp.atlassian.com/v1/sse"
-        }
+        "atlassian": { "type": "sse", "url": "https://mcp.atlassian.com/v1/sse" }
       }
     }
     ```
 
-2. Restart Claude Code. When you first use an Atlassian tool, you'll be prompted to authenticate via OAuth in your browser.
-3. Grant access to the Atlassian sites you need (e.g., `deliveryhero.atlassian.net`).
-
-> No `Authorization` header or API token is required. The MCP server handles authentication via the OAuth flow automatically.
-
-### 4. Observability & Infrastructure (optional, recommended)
-
-Telemetry access lets the report reconstruct the timeline from real signals instead of human recollection. It is provided by the **`dp-devinfra` MCP server** plus the `drone` and `gcloud` CLIs, all documented in the Discovery [DevOps skills](https://github.com/deliveryhero/disco-ai/blob/main/docs/devops.md).
-
-| Source | Used for | Setup |
-|--------|----------|-------|
-| Grafana / Prometheus / Loki / Tempo | Metrics, logs, traces, alert rules | `brew install deliveryhero/dp-tap/dp-devinfra`, then request the `grafana-cloud-proxy.datasources.read` IAM scope at [dhh-iam](https://portal.deliveryhero.io/de/p/dhh-iam) |
-| Kubernetes / deployments | Correlating the triggering release | included in `dp-devinfra` |
-| Drone CI | What shipped in the triggering build | `brew install drone-cli` + `DRONE_TOKEN` (behind VPN) |
-| BigQuery | Quantifying order loss | existing `gcloud` ADC credentials (`gcloud auth application-default login`) |
-
-The fastest way to set all of this up is to run `/disco:devops-setup`, which registers the MCP server and health-checks every source. **All telemetry queries are read-only.**
+</details>
 
 ## Installation
 
