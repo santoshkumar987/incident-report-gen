@@ -91,7 +91,7 @@ It registers the Slack and Atlassian MCP servers (OAuth — no API tokens), wire
 1. **Clone this repo** into your project or a shared location:
 
     ```bash
-    git clone https://github.com/santoshkumar987/incident-report-gen.git
+    git clone https://github.com/deliveryhero/incident-report-gen.git
     cd incident-report-gen
     ```
 
@@ -117,21 +117,34 @@ Alternatively, you can use this repo directly as your working directory when gen
 
 ## Usage
 
+```
+/incident-report <slack-channel-name-or-url> [jira-ticket-key] [confluence-page-id] [affected-service-or-dashboard]
+```
+
+All arguments after the Slack channel are optional **inputs for extra context** — they are existing items you already have, not anything the tool creates or the postmortem page it will publish to:
+
+| Argument | What it is | Why you'd pass it |
+|----------|-----------|--------------------|
+| `slack-channel-name-or-url` | The incident's Slack channel (e.g. `incident-2026-04-17-...`) | Required. Primary source of the timeline. |
+| `jira-ticket-key` | An **existing, already-created** Jira ticket related to the incident (e.g. a bug ticket like `DISC-1234`) | Optional. Pulled in for severity, affected components, and linked action items. |
+| `confluence-page-id` | An **existing** Confluence page — a runbook or a prior/related incident report — used as background reading | Optional. **Not** the destination page for the new postmortem: the tool always publishes to a fixed space/parent page (see [Confluence Configuration](#confluence-configuration) below). |
+| `affected-service-or-dashboard` | The service name or Grafana dashboard to start the observability queries from | Optional. Speeds up telemetry lookup (metrics, logs, traces). |
+
 ### Basic Usage
 
-Run the command with the Slack incident channel name:
+Run the command with just the Slack incident channel name:
 
 ```
 /incident-report incident-2026-04-17-data-glovo-missing-ranking-scores-in-shopr-ranking
 ```
 
-### With Jira Ticket
+### With a related Jira ticket
 
 ```
 /incident-report incident-2026-04-17-data-glovo-missing-ranking-scores-in-shopr-ranking DISC-1234
 ```
 
-### With Confluence Page ID
+### With a related Jira ticket and a related Confluence page (e.g. a runbook)
 
 ```
 /incident-report incident-2026-04-17-data-glovo-missing-ranking-scores-in-shopr-ranking DISC-1234 429490374
